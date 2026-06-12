@@ -1,7 +1,7 @@
 # Local-dev routing layer. Production adds TLS via DNS-01 (see infra/README).
 services:
   traefik:
-    image: traefik:v3.3
+    image: traefik:v3.6
     container_name: serverchi-traefik
     restart: unless-stopped
     command:

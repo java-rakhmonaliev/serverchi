@@ -63,11 +63,12 @@ def _require_manage_py(root: Path, repo_root: Path) -> None:
     if (root / "manage.py").is_file():
         return
     # Help the user find it if the project lives in a subdirectory.
-    candidates = [
+    candidates = sorted(
         p.parent.relative_to(repo_root)
-        for p in repo_root.glob("*/manage.py")
+        for pattern in ("*/manage.py", "*/*/manage.py")
+        for p in repo_root.glob(pattern)
         if ".venv" not in p.parts and "node_modules" not in p.parts
-    ]
+    )
     hint = (
         f"\n\nFound manage.py in '{candidates[0]}'. Try:\n"
         f"  serverchi deploy <url> --dir={candidates[0]}"
