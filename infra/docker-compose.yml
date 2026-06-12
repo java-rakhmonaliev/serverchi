@@ -1,0 +1,24 @@
+# Local-dev routing layer. Production adds TLS via DNS-01 (see infra/README).
+services:
+  traefik:
+    image: traefik:v3.3
+    container_name: serverchi-traefik
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedByDefault=false
+      - --entrypoints.web.address=:80
+      - --api.dashboard=true
+      - --api.insecure=true # dashboard on :8080, local dev only
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      # Read-only socket: Traefik only needs to watch container events.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - serverchi
+
+networks:
+  serverchi:
+    name: serverchi

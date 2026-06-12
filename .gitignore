@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# serverchi runtime state
+serverchi.db
+workspace/
+.env
+
+# OS / editor
+.DS_Store
+.claude/
