@@ -1,0 +1,79 @@
+# Production stack for serverchi.uz — Traefik (wildcard TLS via Cloudflare
+# DNS-01), shared Postgres, and the control plane.
+#
+# Required .env next to this file (see .env.prod.example):
+#   SERVERCHI_BASE_DOMAIN, ACME_EMAIL, CF_DNS_API_TOKEN,
+#   POSTGRES_PASSWORD, SERVERCHI_API_TOKEN
+services:
+  traefik:
+    image: traefik:v3.6
+    container_name: serverchi-traefik
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedByDefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --entrypoints.websecure.http.tls.domains[0].main=${SERVERCHI_BASE_DOMAIN}
+      - --entrypoints.websecure.http.tls.domains[0].sans=*.${SERVERCHI_BASE_DOMAIN}
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+    environment:
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    networks:
+      - serverchi
+
+  postgres:
+    image: postgres:17
+    container_name: serverchi-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=serverchi
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - serverchi
+
+  api:
+    build:
+      context: ..
+    image: serverchi/control-plane:latest
+    container_name: serverchi-api
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      - SERVERCHI_BASE_DOMAIN=${SERVERCHI_BASE_DOMAIN}
+      - SERVERCHI_API_TOKEN=${SERVERCHI_API_TOKEN}
+      - SERVERCHI_DATABASE_URL=postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@serverchi-postgres:5432/serverchi
+      - SERVERCHI_MANAGED_PG_ADMIN_DSN=postgresql://postgres:${POSTGRES_PASSWORD}@serverchi-postgres:5432/postgres
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - workspace:/srv/serverchi/workspace
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.serverchi-api.rule=Host(`api.${SERVERCHI_BASE_DOMAIN}`)
+      - traefik.http.services.serverchi-api.loadbalancer.server.port=8585
+    networks:
+      - serverchi
+
+volumes:
+  letsencrypt:
+  pgdata:
+  workspace:
+
+networks:
+  serverchi:
+    name: serverchi

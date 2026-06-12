@@ -118,6 +118,9 @@ def run_container(
 
     # Traefik must also be attached to this app's network to route to it.
     _attach_traefik(client, network)
+    # Same for the managed Postgres, if this app's DATABASE_URL points at it.
+    if f"@{settings.managed_pg_app_host}:" in env.get("DATABASE_URL", ""):
+        _attach_by_name(client, network, settings.managed_pg_app_host)
     return container.id
 
 
@@ -128,6 +131,16 @@ def _attach_traefik(client: docker.DockerClient, network_name: str) -> None:
     network = client.networks.get(network_name)
     if traefik.id not in {c.id for c in network.containers}:
         network.connect(traefik)
+
+
+def _attach_by_name(client: docker.DockerClient, network_name: str, container_name: str) -> None:
+    try:
+        target = client.containers.get(container_name)
+    except NotFound:
+        return
+    network = client.networks.get(network_name)
+    if target.id not in {c.id for c in network.containers}:
+        network.connect(target)
 
 
 def _find_traefik(client: docker.DockerClient):
